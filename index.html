@@ -1601,6 +1601,11 @@ function carryItemTo(item,fromKey,toKey,reason){
     history:(item.history||[]).concat([fromKey]),comments:[],
     createdAt:todayKey(),updatedAt:todayKey()
   });
+  // 완료된 1회성 보고·협의는 다음 주로 복제하지 않음(완료 후 중복 누적 방지).
+  // 지속 과제는 완료 상태에서 '새 보고 잡기'로 재개하면 요청 상태라 정상 이월됩니다.
+  if(item.discussStatus==="완료"){
+    Object.assign(copy,{needDiscuss:"",discussStatus:"",discussDate:"",discussSlot:"",confirmDate:"",confirmSlot:"",meetType:"",attendees:""});
+  }
   state.weeks[toKey].items.push(copy);
   markDirty(copy,toKey);
   return copy;
@@ -1821,7 +1826,7 @@ function renderTabs(){
   const modeChip=mode==="shared"
     ?'<span class="mode-chip shared">팀 공유</span>'
     :(mode==="personal"?'<span class="mode-chip personal">개인 모드</span>':"");
-  eyebrow.innerHTML="KUKJEON 인재문화팀 · 주간 업무 허브"+modeChip+' <span style="color:var(--muted-soft);font-size:11px">v44</span>'+(mode==="shared"&&srvVersion?' <span style="color:'+(Number(srvVersion)>=11?"var(--muted-soft)":"#dc2626")+';font-size:11px">· 서버 v'+esc(srvVersion)+(Number(srvVersion)>=11?"":" (재배포 필요)")+"</span>":"");
+  eyebrow.innerHTML="KUKJEON 인재문화팀 · 주간 업무 허브"+modeChip+' <span style="color:var(--muted-soft);font-size:11px">v45</span>'+(mode==="shared"&&srvVersion?' <span style="color:'+(Number(srvVersion)>=11?"var(--muted-soft)":"#dc2626")+';font-size:11px">· 서버 v'+esc(srvVersion)+(Number(srvVersion)>=11?"":" (재배포 필요)")+"</span>":"");
   if(ui.view==="setup"){document.getElementById("tabs").innerHTML="";return;}
   const tabs=[["dash","팀 현황"],["discuss","보고·협의"],["people","담당자"],["week","주간 업무"],["upload","계획 업로드"],["cal","캘린더"],["msg","메시지·칭찬"],["mgr","일괄 관리"],["search","검색·이력"],["guide","사용법"]];
   if(isLeader())tabs.splice(1,0,["assign","업무 지정"]);
@@ -2734,9 +2739,17 @@ function discussList(){
     if(["cancelled"].includes(it.status))return;
     out.push({wk,it});
   });
+  // 주차 이월로 생긴 같은 과제의 복제본은 1건으로 합침 — 가장 최근 주차만 남김(중복 방지)
+  const byKey=new Map();
+  out.forEach(r=>{
+    const k=(r.it.text||"").trim()+"|"+(r.it.part||"")+"|"+primaryOwner(r.it);
+    const ex=byKey.get(k);
+    if(!ex||r.wk>ex.wk)byKey.set(k,r);
+  });
+  const dedup=[...byKey.values()];
   const keyOf=(r)=>r.it.confirmDate||r.it.discussDate||r.it.dueDate||"9999-99-99";
-  out.sort((a,b)=>keyOf(a).localeCompare(keyOf(b))||(PRIO_SORT[a.it.priority]??9)-(PRIO_SORT[b.it.priority]??9));
-  return out;
+  dedup.sort((a,b)=>keyOf(a).localeCompare(keyOf(b))||(PRIO_SORT[a.it.priority]??9)-(PRIO_SORT[b.it.priority]??9));
+  return dedup;
 }
 function dstatusBadge(st){
   const c=DSTAT_COLOR[st]||DSTAT_COLOR["요청"];
@@ -2848,8 +2861,11 @@ function renderDiscuss(){
       sortMine(teamMtg).map(r=>discussRow(r.it,r.wk)).join("")+"</div>";
   }
   if(doneList.length){
-    html+='<div class="card"><div class="card-title" style="font-size:15px;color:var(--muted)">✓ 완료 ('+doneList.length+')</div>'+
-      doneList.map(r=>discussRow(r.it,r.wk)).join("")+"</div>";
+    const dOpen=!!ui.dcDoneOpen;
+    html+='<div class="card"><div class="card-title chronic-head" data-action="dc-done-toggle" style="font-size:15px;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:8px;margin:0">'+
+      '<span class="dd-chev">'+(dOpen?"▾":"▸")+"</span>✓ 완료 ("+doneList.length+")"+
+      '<span style="margin-left:auto;font-size:12px;font-weight:400;color:var(--mut)">'+(dOpen?"접기":"펼쳐 보기")+"</span></div>"+
+      (dOpen?'<div style="margin-top:12px">'+doneList.map(r=>discussRow(r.it,r.wk)).join("")+"</div>":"")+"</div>";
   }
   return html;
 }
@@ -3160,6 +3176,7 @@ document.addEventListener("click",async (ev)=>{
       patchItem(id,patch); render(); break;
     }
     case "dc-edit": { if(!ui.dcEdit)ui.dcEdit={}; ui.dcEdit[id]=!ui.dcEdit[id]; render(); break; }
+    case "dc-done-toggle": ui.dcDoneOpen=!ui.dcDoneOpen; render(); break;
     case "dc-renew": {
       const f=findItem(id); if(!f)break;
       // 지속 과제: 완료된 보고를 새 라운드로 초기화(유형·참석자는 유지, 날짜·상태만 리셋)

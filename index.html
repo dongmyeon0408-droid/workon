@@ -168,6 +168,7 @@ window.TEAM_API_URL = "https://script.google.com/macros/s/AKfycbzJMpVfT86W8mPohR
   }
   .chip.carry{background:#fee2e2; color:#b91c1c; font-weight:600}
   .chip.carry.hot{background:var(--error); color:#fff}
+  .chip.proj{background:#ede9fe; color:#6d28d9; font-weight:600; border:1px solid #ddd6fe}
   .chip.prio-high{background:#fef3c7; color:#92400e; font-weight:600}
   .chip.prio-urgent{background:var(--error); color:#fff}
   .chip.cmt{background:transparent; color:var(--muted); font-weight:500; padding-left:0}
@@ -800,6 +801,8 @@ window.TEAM_API_URL = "https://script.google.com/macros/s/AKfycbzJMpVfT86W8mPohR
   .dc-b.done{background:var(--primary); border-color:var(--primary); color:#fff}
   .dc-b.defer{background:#fef3c7; border-color:#fde68a; color:#92400e}
   .dc-b.remove{color:var(--error)}
+  .dc-b.renew{background:#eef2ff; border-color:#c7d2fe; color:#4338ca; font-weight:700}
+  .dc-b.renew:hover{background:#e0e7ff}
   .dc-stat{display:flex; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:8px}
   .dc-stat b{color:var(--ink); font-size:15px}
   .dc-stat b.hot{color:var(--error)}
@@ -937,6 +940,15 @@ const PRIORITIES=["긴급","높음","보통","낮음"];
 const PRIO_COLOR={"긴급":{bar:"#dc2626",fg:"#b91c1c",bg:"#fee2e2",dot:"🔴"},"높음":{bar:"#f59e0b",fg:"#b45309",bg:"#fef3c7",dot:"🟡"},"보통":{bar:"#2563eb",fg:"#1d4ed8",bg:"#dbeafe",dot:"🔵"},"낮음":{bar:"#9ca3af",fg:"#6b7280",bg:"#f3f4f6",dot:"⚪"}};
 const CARRY_REASONS=["일정 미확정","유관 부서 회신 대기","우선순위 변경","자료 부족","담당자 부재","긴급업무 발생","업무 범위 변경","기타"];
 const DISCUSS_SLOTS=["","오전","오후","09:00","10:00","11:00","13:00","14:00","15:00","16:00","17:00"];
+// 구글시트가 "10:00" 같은 시간을 날짜값(…Dec 30 1899 10:00:00 GMT…)으로 바꿔버린 경우 HH:MM만 복구
+function cleanSlot(s){
+  s=(s==null?"":String(s)).trim();
+  if(!s||DISCUSS_SLOTS.indexOf(s)>=0)return s;
+  const m=s.match(/(\d{1,2}):(\d{2})/);
+  if(m)return (("0"+m[1]).slice(-2))+":"+m[2];
+  if(/GMT|189\d|\b(1[89]\d\d|20\d\d)\b|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Dec|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov/i.test(s))return ""; // 깨진 날짜값은 숨김
+  return s;
+}
 const DISCUSS_STATUS=["요청","확정","완료","연기"];
 const MEET_TYPES=["1:1 보고","팀 회의"];
 const DSTAT_COLOR={"요청":{bg:"#ede9fe",fg:"#6d28d9"},"확정":{bg:"#dbeafe",fg:"#1d4ed8"},"완료":{bg:"#111111",fg:"#ffffff"},"연기":{bg:"#fee2e2",fg:"#b91c1c"}};
@@ -1058,9 +1070,9 @@ function normalizeState(s){
     if(isEv(it)){ if(!it.part)it.part="인사"; }
     else if(!it.part||!PARTS.includes(it.part))it.part=guessPart(it.category);
     it.dueDate=normDateOnly(it.dueDate);
-    it.chain=it.chain||"";it.step=it.step||"";it.assignedBy=it.assignedBy||"";
+    it.chain=it.chain||"";it.step=it.step||"";it.assignedBy=it.assignedBy||"";it.isProject=it.isProject||"";
     it.needDiscuss=(it.needDiscuss==="1"||it.needDiscuss===1||it.needDiscuss===true)?"1":"";it.discussDate=normDateOnly(it.discussDate);
-    it.discussSlot=it.discussSlot||"";it.confirmDate=normDateOnly(it.confirmDate);it.confirmSlot=it.confirmSlot||"";it.discussStatus=it.discussStatus||(it.needDiscuss==="1"?"요청":"");
+    it.discussSlot=cleanSlot(it.discussSlot);it.confirmDate=normDateOnly(it.confirmDate);it.confirmSlot=cleanSlot(it.confirmSlot);it.discussStatus=it.discussStatus||(it.needDiscuss==="1"?"요청":"");
     it.meetType=it.meetType||(it.needDiscuss==="1"?"1:1 보고":"");it.attendees=it.attendees||"";
     it.owner=ownersOf(it).join(", ")||it.owner;
     if(it.isEvent==null)it.isEvent="";
@@ -1809,7 +1821,7 @@ function renderTabs(){
   const modeChip=mode==="shared"
     ?'<span class="mode-chip shared">팀 공유</span>'
     :(mode==="personal"?'<span class="mode-chip personal">개인 모드</span>':"");
-  eyebrow.innerHTML="KUKJEON 인재문화팀 · 주간 업무 허브"+modeChip+' <span style="color:var(--muted-soft);font-size:11px">v42</span>'+(mode==="shared"&&srvVersion?' <span style="color:'+(Number(srvVersion)>=11?"var(--muted-soft)":"#dc2626")+';font-size:11px">· 서버 v'+esc(srvVersion)+(Number(srvVersion)>=11?"":" (재배포 필요)")+"</span>":"");
+  eyebrow.innerHTML="KUKJEON 인재문화팀 · 주간 업무 허브"+modeChip+' <span style="color:var(--muted-soft);font-size:11px">v44</span>'+(mode==="shared"&&srvVersion?' <span style="color:'+(Number(srvVersion)>=11?"var(--muted-soft)":"#dc2626")+';font-size:11px">· 서버 v'+esc(srvVersion)+(Number(srvVersion)>=11?"":" (재배포 필요)")+"</span>":"");
   if(ui.view==="setup"){document.getElementById("tabs").innerHTML="";return;}
   const tabs=[["dash","팀 현황"],["discuss","보고·협의"],["people","담당자"],["week","주간 업무"],["upload","계획 업로드"],["cal","캘린더"],["msg","메시지·칭찬"],["mgr","일괄 관리"],["search","검색·이력"],["guide","사용법"]];
   if(isLeader())tabs.splice(1,0,["assign","업무 지정"]);
@@ -1874,7 +1886,8 @@ function itemCardHTML(it,showOwner,groupOwner){
   const expanded=ui.expandedId===it.id;
   const dim=it.status==="carried"||it.status==="cancelled";
   let chips="";
-  if(carry>0)chips+='<span class="chip carry'+(carry>=2?" hot":"")+'">이월 '+(carry+1)+'주째</span>';
+  if(it.isProject==="1")chips+='<span class="chip proj">📁 프로젝트</span>';
+  else if(carry>0)chips+='<span class="chip carry'+(carry>=2?" hot":"")+'">이월 '+(carry+1)+'주째</span>';
   const pc=PRIO_COLOR[it.priority]||PRIO_COLOR["보통"];
   chips+='<span class="chip prio-sig" style="background:'+pc.bg+';color:'+pc.fg+'">'+pc.dot+" "+esc(it.priority)+"</span>";
   if(it.assignedBy)chips+='<span class="chip assigned">📌 '+esc(it.assignedBy)+" 지시</span>";
@@ -1927,6 +1940,10 @@ function itemCardHTML(it,showOwner,groupOwner){
       '<input type="checkbox" data-field="needDiscuss" data-id="'+it.id+'"'+(it.needDiscuss==="1"?" checked":"")+' style="width:17px;height:17px;accent-color:var(--primary)">'+
       '<span style="font-weight:600;color:var(--ink)">📋 보고·협의 필요</span>'+
       '<span style="font-weight:400;color:var(--muted);font-size:12.5px">— 체크하면 [보고·협의] 탭에 모여, 마감일·협의 희망일과 함께 관리됩니다</span></label>'+
+      '<label class="fld block" style="margin-top:8px;flex-direction:row;align-items:center;gap:8px;cursor:pointer">'+
+      '<input type="checkbox" data-field="isProject" data-id="'+it.id+'"'+(it.isProject==="1"?" checked":"")+' style="width:17px;height:17px;accent-color:#7c3aed">'+
+      '<span style="font-weight:600;color:var(--ink)">📁 프로젝트(지속 과제)</span>'+
+      '<span style="font-weight:400;color:var(--muted);font-size:12.5px">— 체크하면 "이월 N주째" 대신 <b style="color:#6d28d9">📁 프로젝트</b>로 표시되고, 연속 이월 경고에서 제외됩니다 (장기 과제용)'+((Number(srvVersion)>=12||mode!=="shared")?"":" · 저장하려면 서버 v12 재배포 필요")+"</span></label>"+
       (it.needDiscuss==="1"?'<div class="fld block" style="margin-top:10px">보고 유형 <span style="font-weight:400;color:var(--muted);font-size:12.5px">— 희망 유형을 제안하세요. 팀 회의 여부·참석자는 팀장이 [보고·협의] 탭에서 확정합니다</span>'+
         '<div class="mt-seg">'+MEET_TYPES.map(function(t){return '<button class="mt-b'+((it.meetType||"1:1 보고")===t?" on":"")+'" data-action="meet-type" data-id="'+it.id+'" data-val="'+t+'">'+(t==="1:1 보고"?"🧑‍💼 ":"👥 ")+t+"</button>";}).join("")+"</div></div>":"")+
       '<div class="fld block" style="margin-top:10px">공동 담당 <span style="font-weight:400;color:var(--muted)">— 함께 진행하는 팀원을 클릭 (주담당 외 최대 2~3명 권장)</span>'+
@@ -2291,6 +2308,7 @@ function buildBuckets(items){
     const over=i.dueDate&&i.dueDate<today&&i.status!=="done";
     if(i.status==="done"){b.done.push([i,""]);return;}
     if(over){b.issue.push([i,"⏰ 기한 초과 ("+i.dueDate.slice(5).replace("-",".")+")"]);return;}
+    if(i.isProject==="1"){b.prog.push([i,"📁 프로젝트 진행"]);return;} // 프로젝트는 이월 경고 제외
     if(i.status==="carried"){b.issue.push([i,"↪ 다음 주 이월 처리"+(i.carryReason?" — "+esc(i.carryReason):" — 사유 미입력")]);return;}
     if(carry>=1){b.issue.push([i,"🔁 이월 "+(carry+1)+"주째"+(i.carryReason?" — "+esc(i.carryReason):" — 사유 미입력")]);return;}
     if(i.status==="hold"){b.issue.push([i,"⏸ 보류"+(i.carryReason?" — "+esc(i.carryReason):"")]);return;}
@@ -2440,7 +2458,7 @@ function renderDash(){
     const items=all.filter(i=>hasOwner(i,m));
     const done=items.filter(i=>i.status==="done").length;
     const prog=items.filter(i=>i.status==="progress").length;
-    const carried=items.filter(i=>(i.carriedFrom&&!["done","cancelled"].includes(i.status))||i.status==="carried").length;
+    const carried=items.filter(i=>i.isProject!=="1"&&((i.carriedFrom&&!["done","cancelled"].includes(i.status))||i.status==="carried")).length;
     const urgent=items.filter(i=>["긴급","높음"].includes(i.priority)&&i.status!=="done").length;
     const overdue=items.filter(i=>i.dueDate&&i.dueDate<todayKey()&&!["done","cancelled"].includes(i.status)).length;
     const active=items.filter(i=>i.status!=="cancelled").length;
@@ -2465,7 +2483,7 @@ function renderDash(){
   html+='</tbody></table></div><div class="note">※ 완료율은 업무 파악용 참고지표입니다.</div></div>';
 
   /* 5) 연속 이월 경고 */
-  const chronic=all.filter(i=>(i.history||[]).length>=1&&!["done","cancelled"].includes(i.status));
+  const chronic=all.filter(i=>(i.history||[]).length>=1&&!["done","cancelled"].includes(i.status)&&i.isProject!=="1");
   if(chronic.length){
     const open=!!ui.chronicOpen;
     html+='<div class="card warn"><div class="card-title chronic-head" data-action="chronic-toggle" style="cursor:pointer;display:flex;align-items:center;gap:8px;margin:0">'+
@@ -2771,6 +2789,7 @@ function discussRow(it,wk){
         DISCUSS_SLOTS.map(s=>'<option value="'+s+'"'+(it.confirmSlot===s?" selected":"")+'>'+(s||"미정")+"</option>").join("")+"</select></label>"+
       '<button class="dc-b mini" data-action="dc-adopt" data-id="'+it.id+'" title="상신자가 제안한 희망일·시각을 그대로 확정">제안대로 확정</button>'+
       '<div class="dc-btns">'+
+      (st==="완료"?'<button class="dc-b renew" data-action="dc-renew" data-id="'+it.id+'" title="지속 과제: 다음 회차를 새로 잡습니다">🔄 '+(isTeam?"새 회의 잡기":"새 보고 잡기")+'</button>':"")+
       (st!=="완료"?'<button class="dc-b done" data-action="dc-status" data-id="'+it.id+'" data-val="완료">'+(isTeam?"회의 완료":"보고 완료")+'</button>':'<button class="dc-b" data-action="dc-status" data-id="'+it.id+'" data-val="확정">완료 취소</button>')+
       (st!=="연기"?'<button class="dc-b defer" data-action="dc-status" data-id="'+it.id+'" data-val="연기">연기</button>':'<button class="dc-b" data-action="dc-status" data-id="'+it.id+'" data-val="확정">연기 취소</button>')+
       '<button class="dc-b remove" data-action="dc-remove" data-id="'+it.id+'">제거</button>'+
@@ -2783,6 +2802,7 @@ function discussRow(it,wk){
       '<span class="mt-badge'+(isTeam?" team":"")+'">'+(isTeam?"👥 팀 회의":"🧑‍💼 1:1 보고")+"</span>"+
       (isTeam&&atts.length?'<span class="dc-fixed-att">참석 '+atts.map(esc).join("·")+"</span>":"")+
       '<div class="dc-btns" style="margin-left:auto">'+
+      (st==="완료"?'<button class="dc-b renew" data-action="dc-renew" data-id="'+it.id+'" title="지속 과제: 다음 회차 보고/회의를 새로 잡습니다">🔄 '+(isTeam?"새 회의 잡기":"새 보고 잡기")+'</button>':"")+
       (st!=="완료"?'<button class="dc-b done" data-action="dc-status" data-id="'+it.id+'" data-val="완료">'+(isTeam?"회의 완료":"보고 완료")+'</button>':'<button class="dc-b" data-action="dc-status" data-id="'+it.id+'" data-val="확정">완료 취소</button>')+
       '<button class="dc-b mini" data-action="dc-edit" data-id="'+it.id+'">수정 ▾</button>'+
       "</div></div>";
@@ -3010,7 +3030,7 @@ function makeItem(weekKey,part,owner,cat,text,extra){
   return Object.assign({
     id:uid(),taskNo:nextTaskNo(weekKey),part,owner,category:cat,text,
     detail:"",dueDate:"",priority:"보통",status:"planned",result:"",carryReason:"",
-    carriedFrom:null,history:[],comments:[],createdAt:todayKey(),updatedAt:todayKey(),isEvent:"",chain:"",step:"",assignedBy:"",needDiscuss:"",discussDate:"",discussSlot:"",confirmDate:"",confirmSlot:"",discussStatus:"",meetType:"",attendees:""
+    carriedFrom:null,history:[],comments:[],createdAt:todayKey(),updatedAt:todayKey(),isEvent:"",chain:"",step:"",assignedBy:"",needDiscuss:"",discussDate:"",discussSlot:"",confirmDate:"",confirmSlot:"",discussStatus:"",meetType:"",attendees:"",isProject:""
   },extra||{});
 }
 function addItemFromInputs(){
@@ -3140,6 +3160,13 @@ document.addEventListener("click",async (ev)=>{
       patchItem(id,patch); render(); break;
     }
     case "dc-edit": { if(!ui.dcEdit)ui.dcEdit={}; ui.dcEdit[id]=!ui.dcEdit[id]; render(); break; }
+    case "dc-renew": {
+      const f=findItem(id); if(!f)break;
+      // 지속 과제: 완료된 보고를 새 라운드로 초기화(유형·참석자는 유지, 날짜·상태만 리셋)
+      patchItem(id,{discussStatus:"요청",confirmDate:"",confirmSlot:"",discussDate:"",discussSlot:""});
+      if(ui.dcEdit)ui.dcEdit[id]=false;
+      render(); break;
+    }
     case "meet-type": {
       const f=findItem(id); if(!f)break;
       const patch={meetType:val};
@@ -3396,6 +3423,11 @@ document.addEventListener("change",(ev)=>{
       const pt={needDiscuss:el.checked?"1":""};
       if(el.checked){const f0=findItem(el.dataset.id);if(f0&&!f0.it.discussStatus)pt.discussStatus="요청";}
       patchItem(el.dataset.id,pt);
+      render();
+      return;
+    }
+    if(el.dataset.field==="isProject"){
+      patchItem(el.dataset.id,{isProject:el.checked?"1":""});
       render();
       return;
     }
